@@ -1,20 +1,20 @@
 """Minimum vertex cover for a batch of graphs (N <= 40).
 
 The cover size is N minus a maximum independent set. The independent set is
-found by a bitmask branch and bound: low-degree reductions at every node, a
-greedy clique-cover bound, and branching in colour order.
+found by a bitmask branch and bound: degree 0 and 1 reductions at every node,
+a greedy clique-cover bound, and branching in colour order.
 """
 import os
-import sys
 
 
 def min_cover(n, adj):
-    full = (1 << n) - 1
     best = 0
 
     def search(P, size):
         nonlocal best
-        # reductions: vertices of degree 0 or 1, and degree 2 inside a triangle
+        # A vertex with no neighbour left, or with one, is always safe to put
+        # in the independent set (taking it never blocks more than its
+        # neighbour would).
         changed = True
         while changed:
             changed = False
@@ -35,56 +35,62 @@ def min_cover(n, adj):
             if size > best:
                 best = size
             return
-        # greedy clique cover: each class is a clique of G, so it holds at
-        # most one vertex of any independent set
-        order = []
-        cols = []
+        # Greedy clique cover: each class is a clique of G, so an independent
+        # set holds at most one vertex of each. Classes are bitmasks.
+        classes = []
         U = P
-        c = 0
         while U:
-            c += 1
             Q = U
+            cls = 0
             while Q:
                 b = Q & -Q
-                v = b.bit_length() - 1
-                U ^= b
-                order.append(v)
-                cols.append(c)
-                Q &= adj[v]
-        i = len(order) - 1
-        while i >= 0:
-            if size + cols[i] <= best:
+                cls |= b
+                Q &= adj[b.bit_length() - 1]
+            U ^= cls
+            classes.append(cls)
+        k = len(classes)
+        if size + k <= best:
+            return
+        # Branch on the vertices of the last class first: taking any of them
+        # can only beat the best if size + its class number does.
+        while k:
+            if size + k <= best:
                 return
-            v = order[i]
-            search(P & ~(adj[v] | (1 << v)), size + 1)
-            P &= ~(1 << v)
-            i -= 1
-
-    search(full, 0)
+            Q = classes[k - 1]
+            k -= 1
+            while Q:
+                b = Q & -Q
+                Q ^= b
+                R = P & ~(adj[b.bit_length() - 1] | b)
+                if size + 1 + R.bit_count() > best:
+                    search(R, size + 1)
+                P ^= b
+                if size + k + (Q != 0) <= best:
+                    return
+    search((1 << n) - 1, 0)
     return n - best
 
 
 def main():
     in_dir = os.environ.get("MAKEFUN_INPUT_DIR", "/input")
     out_dir = os.environ.get("MAKEFUN_OUTPUT_DIR", "/output")
-    names = [f for f in os.listdir(in_dir) if f.endswith(".in")]
-    for name in names:
+    bit = [1 << i for i in range(64)]
+    for name in os.listdir(in_dir):
+        if not name.endswith(".in"):
+            continue
         with open(os.path.join(in_dir, name), "rb") as f:
-            data = f.read().split()
-        t = int(data[0])
+            data = list(map(int, f.read().split()))
+        t = data[0]
         pos = 1
         out = []
         for _ in range(t):
-            n = int(data[pos])
-            m = int(data[pos + 1])
-            pos += 2
+            n = data[pos]
+            end = pos + 2 + 2 * data[pos + 1]
             adj = [0] * n
-            for k in range(m):
-                u = int(data[pos])
-                v = int(data[pos + 1])
-                pos += 2
-                adj[u] |= 1 << v
-                adj[v] |= 1 << u
+            for u, v in zip(data[pos + 2:end:2], data[pos + 3:end:2]):
+                adj[u] |= bit[v]
+                adj[v] |= bit[u]
+            pos = end
             out.append(str(min_cover(n, adj)))
         with open(os.path.join(out_dir, name[:-3] + ".out"), "w") as f:
             f.write("\n".join(out) + "\n")

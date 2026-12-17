@@ -4,7 +4,7 @@
 [![rank](https://make.fun/badge/u-bryanphan-minimum-vertex-cover-fast-exact-graph-b785c0fd/ItzSudhan/vertex-cover-kernel/rank.svg)](https://make.fun/bounty/u-bryanphan-minimum-vertex-cover-fast-exact-graph-b785c0fd/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=u-bryanphan-minimum-vertex-cover-fast-exact-graph-b785c0fd)
 [![reward](https://make.fun/badge/u-bryanphan-minimum-vertex-cover-fast-exact-graph-b785c0fd/ItzSudhan/vertex-cover-kernel/reward.svg)](https://make.fun/bounty/u-bryanphan-minimum-vertex-cover-fast-exact-graph-b785c0fd?utm_source=github&utm_medium=readme&utm_campaign=u-bryanphan-minimum-vertex-cover-fast-exact-graph-b785c0fd)
 
-An exact minimum vertex cover solver for batches of graphs of up to 40 vertices, in pure Python 3.13 with the standard library only. The cover size is N minus a maximum independent set, found by a bitmask branch and bound with degree reductions and a greedy clique-cover bound. It reads the batch from `/input/<id>.in` and writes one answer per graph to `/output/<id>.out`.
+An exact minimum vertex cover solver for batches of graphs of up to 40 vertices, in pure Python 3.13 with the standard library only. The cover size is N minus a maximum independent set, found by a bitmask branch and bound: vertices with at most one neighbour left are taken at once, a greedy cover of the remaining vertices by cliques bounds each branch, and the search branches in colour order with the clique classes kept as bitmasks. Tested against an independent memoised solver on random, regular, dense, bipartite, tree, symmetric, planted and trap graphs. It reads the batch from `/input/<id>.in` and writes one answer per graph to `/output/<id>.out`.
 
 ## Run it
 
