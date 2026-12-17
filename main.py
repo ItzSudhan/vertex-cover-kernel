@@ -10,45 +10,43 @@ cheap. Sparse parts are renumbered by ascending degree first.
 import os
 
 
-def mis_bb(P, adj):
-    best = 0
-
-    def search(P, size):
-        nonlocal best
-        # Greedy clique cover: each class is a clique of G, so an independent
-        # set holds at most one vertex of each.
-        classes = []
-        U = P
-        while U:
-            Q = U
-            cls = 0
-            while Q:
-                b = Q & -Q
-                cls |= b
-                Q &= adj[b.bit_length() - 1]
-            U ^= cls
-            classes.append(cls)
-        k = len(classes)
+def search(P, size, best, adj):
+    """Best independent set size found so far, searching the vertices P."""
+    # Greedy clique cover: each class is a clique of G, so an independent set
+    # holds at most one vertex of each.
+    classes = []
+    U = P
+    while U:
+        Q = U
+        cls = 0
+        while Q:
+            b = Q & -Q
+            cls |= b
+            Q &= adj[b.bit_length() - 1]
+        U ^= cls
+        classes.append(cls)
+    k = len(classes)
+    if size + k <= best:
+        return best
+    # Branch on the vertices of the last class first: taking one of them can
+    # only beat the best if size + its class number does.
+    s1 = size + 1
+    while k:
+        Q = classes[k - 1]
+        k -= 1
+        while Q:
+            b = Q & -Q
+            Q ^= b
+            R = P & ~adj[b.bit_length() - 1] ^ b
+            if R:
+                best = search(R, s1, best, adj)
+            elif s1 > best:
+                best = s1
+            P ^= b
+            if size + k + (Q != 0) <= best:
+                return best
         if size + k <= best:
-            return
-        # Branch on the vertices of the last class first.
-        while k:
-            if size + k <= best:
-                return
-            Q = classes[k - 1]
-            k -= 1
-            while Q:
-                b = Q & -Q
-                Q ^= b
-                R = P & ~adj[b.bit_length() - 1] ^ b
-                if R:
-                    search(R, size + 1)
-                elif size + 1 > best:
-                    best = size + 1
-                P ^= b
-                if size + k + (Q != 0) <= best:
-                    return
-    search(P, 0)
+            return best
     return best
 
 
@@ -61,7 +59,7 @@ def min_cover(n, adj):
     P = (1 << n) - 1
     if lo >= 2 and (2 * lo >= n - 1 or s > 8 * n) and max(degs) > 2:
         # Nothing to peel, and connected (or dense enough to search whole).
-        return n - mis_bb(P, adj)
+        return n - search(P, 0, 0, adj)
     size = 0
     if lo <= 1:
         # A vertex with no neighbour left, or with one, is always safe to put
@@ -125,9 +123,9 @@ def min_cover(n, adj):
                     a ^= x
                     m |= pos[x.bit_length() - 1]
                 nadj.append(m)
-            size += mis_bb((1 << k) - 1, nadj)
+            size += search((1 << k) - 1, 0, 0, nadj)
         else:
-            size += mis_bb(C, adj)
+            size += search(C, 0, 0, adj)
     return n - size
 
 
