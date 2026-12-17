@@ -1,20 +1,71 @@
 """Minimum vertex cover for a batch of graphs (N <= 40).
 
-The cover size is N minus a maximum independent set. The independent set is
-found by a bitmask branch and bound: degree 0 and 1 reductions at every node,
-a greedy clique-cover bound, and branching in colour order.
+The cover size is N minus a maximum independent set. At the root, vertices of
+degree 0 and 1 are peeled off, the graph is split into connected parts, and
+cliques and cycles are answered directly. Each remaining part is searched by a
+bitmask branch and bound (a greedy clique cover bounds each branch, and the
+search branches in colour order), with no per-node reductions so each node is
+cheap. Sparse parts are renumbered by ascending degree first.
 """
 import os
 
 
-def min_cover(n, adj):
+def mis_bb(P, adj):
     best = 0
 
     def search(P, size):
         nonlocal best
+        # Greedy clique cover: each class is a clique of G, so an independent
+        # set holds at most one vertex of each.
+        classes = []
+        U = P
+        while U:
+            Q = U
+            cls = 0
+            while Q:
+                b = Q & -Q
+                cls |= b
+                Q &= adj[b.bit_length() - 1]
+            U ^= cls
+            classes.append(cls)
+        k = len(classes)
+        if size + k <= best:
+            return
+        # Branch on the vertices of the last class first.
+        while k:
+            if size + k <= best:
+                return
+            Q = classes[k - 1]
+            k -= 1
+            while Q:
+                b = Q & -Q
+                Q ^= b
+                R = P & ~adj[b.bit_length() - 1] ^ b
+                if R:
+                    search(R, size + 1)
+                elif size + 1 > best:
+                    best = size + 1
+                P ^= b
+                if size + k + (Q != 0) <= best:
+                    return
+    search(P, 0)
+    return best
+
+
+def min_cover(n, adj):
+    degs = [a.bit_count() for a in adj]
+    s = sum(degs)
+    lo = min(degs)
+    if s == n * (n - 1):
+        return n - 1
+    P = (1 << n) - 1
+    if lo >= 2 and (2 * lo >= n - 1 or s > 8 * n) and max(degs) > 2:
+        # Nothing to peel, and connected (or dense enough to search whole).
+        return n - mis_bb(P, adj)
+    size = 0
+    if lo <= 1:
         # A vertex with no neighbour left, or with one, is always safe to put
-        # in the independent set (taking it never blocks more than its
-        # neighbour would).
+        # in the independent set.
         changed = True
         while changed:
             changed = False
@@ -31,44 +82,53 @@ def min_cover(n, adj):
                     P &= ~(b | nb)
                     Q &= ~nb
                     changed = True
-        if not P:
-            if size > best:
-                best = size
-            return
-        # Greedy clique cover: each class is a clique of G, so an independent
-        # set holds at most one vertex of each. Classes are bitmasks.
-        classes = []
-        U = P
-        while U:
-            Q = U
-            cls = 0
-            while Q:
-                b = Q & -Q
-                cls |= b
-                Q &= adj[b.bit_length() - 1]
-            U ^= cls
-            classes.append(cls)
-        k = len(classes)
-        if size + k <= best:
-            return
-        # Branch on the vertices of the last class first: taking any of them
-        # can only beat the best if size + its class number does.
-        while k:
-            if size + k <= best:
-                return
-            Q = classes[k - 1]
-            k -= 1
-            while Q:
-                b = Q & -Q
-                Q ^= b
-                R = P & ~(adj[b.bit_length() - 1] | b)
-                if size + 1 + R.bit_count() > best:
-                    search(R, size + 1)
-                P ^= b
-                if size + k + (Q != 0) <= best:
-                    return
-    search((1 << n) - 1, 0)
-    return n - best
+    while P:
+        # One connected part at a time.
+        b = P & -P
+        C = b
+        F = b
+        while F:
+            x = F & -F
+            F ^= x
+            nb = adj[x.bit_length() - 1] & P & ~C
+            C |= nb
+            F |= nb
+        P &= ~C
+        verts = []
+        Q = C
+        while Q:
+            x = Q & -Q
+            Q ^= x
+            verts.append(x.bit_length() - 1)
+        k = len(verts)
+        cd = [(adj[v] & C).bit_count() for v in verts]
+        e2 = sum(cd)
+        if e2 == k * (k - 1):
+            size += 1
+            continue
+        if e2 == 2 * k and max(cd) == 2:
+            size += k // 2
+            continue
+        if e2 <= 8 * k and min(cd) != max(cd):
+            # Sparse part: renumber by ascending degree so the greedy clique
+            # cover starts from the most constrained vertices.
+            order = sorted(range(k), key=cd.__getitem__)
+            pos = [0] * n
+            for i, j in enumerate(order):
+                pos[verts[j]] = 1 << i
+            nadj = []
+            for j in order:
+                a = adj[verts[j]] & C
+                m = 0
+                while a:
+                    x = a & -a
+                    a ^= x
+                    m |= pos[x.bit_length() - 1]
+                nadj.append(m)
+            size += mis_bb((1 << k) - 1, nadj)
+        else:
+            size += mis_bb(C, adj)
+    return n - size
 
 
 def main():
