@@ -5,9 +5,10 @@ degree 0 and 1 are peeled off, the graph is split into connected parts, and
 cliques and cycles are answered directly. Each remaining part is searched by a
 bitmask branch and bound: a greedy clique cover bounds each branch, the search
 branches in colour order, and a greedy independent set seeds the best size.
-Vertices are walked from the highest bit down (bit_length and table lookups,
-no Q & -Q temporaries), and sparse parts are renumbered by descending degree so
-the cover still starts from the least connected vertices.
+Vertices are walked from the highest bit down, here and in the root peeling,
+part split and renumbering (bit_length and table lookups, no Q & -Q
+temporaries), and sparse parts are renumbered by descending degree so the
+cover still starts from the least connected vertices.
 """
 import os
 
@@ -100,9 +101,10 @@ def min_cover(n, adj):
             changed = False
             Q = P
             while Q:
-                b = Q & -Q
+                i = Q.bit_length()
+                b = BB[i]
                 Q ^= b
-                nb = adj[b.bit_length() - 1] & P
+                nb = adj[i - 1] & P
                 if not nb:
                     size += 1
                     P ^= b
@@ -113,22 +115,21 @@ def min_cover(n, adj):
                     changed = True
     while P:
         # One connected part at a time.
-        b = P & -P
-        C = b
-        F = b
+        C = F = BB[P.bit_length()]
         while F:
-            x = F & -F
-            F ^= x
-            nb = adj[x.bit_length() - 1] & P & ~C
+            i = F.bit_length()
+            F ^= BB[i]
+            nb = adj[i - 1] & P & ~C
             C |= nb
             F |= nb
         P &= ~C
         verts = []
         Q = C
         while Q:
-            x = Q & -Q
-            Q ^= x
-            verts.append(x.bit_length() - 1)
+            i = Q.bit_length()
+            Q ^= BB[i]
+            verts.append(i - 1)
+        verts.reverse()
         k = len(verts)
         cd = [(adj[v] & C).bit_count() for v in verts]
         e2 = sum(cd)
@@ -143,17 +144,17 @@ def min_cover(n, adj):
             # from the highest bit starts the cover from the least connected
             # vertices.
             order = sorted(range(k), key=cd.__getitem__, reverse=True)
-            pos = [0] * n
+            pos = [0] * (n + 1)
             for i, j in enumerate(order):
-                pos[verts[j]] = 1 << i
+                pos[verts[j] + 1] = BB[i + 1]
             nadj = []
             for j in order:
                 a = adj[verts[j]] & C
                 m = 0
                 while a:
-                    x = a & -a
-                    a ^= x
-                    m |= pos[x.bit_length() - 1]
+                    i = a.bit_length()
+                    a ^= BB[i]
+                    m |= pos[i]
                 nadj.append(m)
             A = [0] + nadj
             size += search((1 << k) - 1, 0, seed((1 << k) - 1, A, BB), A, BB)
